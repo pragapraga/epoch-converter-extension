@@ -1,14 +1,20 @@
 // Epoch Timestamp Converter - Content Script
+// Uses utility functions from epoch-utils.js
 
 (function() {
   'use strict';
+
+  // Import utilities (loaded via manifest.json before this script)
+  const { isValidEpoch, epochToDate, getRelativeTime, cleanSelectedText } =
+    typeof window !== 'undefined' && window.EpochUtils ? window.EpochUtils :
+    (typeof require !== 'undefined' ? require('./epoch-utils.js') : {});
 
   let tooltip = null;
 
   // Create tooltip element
   function createTooltip() {
     if (tooltip) return tooltip;
-    
+
     tooltip = document.createElement('div');
     tooltip.id = 'epoch-converter-tooltip';
     tooltip.style.cssText = `
@@ -43,15 +49,15 @@
     const tip = createTooltip();
     tip.innerHTML = content;
     tip.style.opacity = '1';
-    
+
     // Position tooltip
     const rect = tip.getBoundingClientRect();
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
-    
+
     let left = x + 10;
     let top = y + 10;
-    
+
     // Adjust if tooltip goes off screen
     if (left + rect.width > viewportWidth - 20) {
       left = x - rect.width - 10;
@@ -59,51 +65,9 @@
     if (top + rect.height > viewportHeight - 20) {
       top = y - rect.height - 10;
     }
-    
+
     tip.style.left = Math.max(10, left) + 'px';
     tip.style.top = Math.max(10, top) + 'px';
-  }
-
-  // Check if value looks like an epoch timestamp
-  function isValidEpoch(value) {
-    const num = parseInt(value, 10);
-    if (isNaN(num) || num < 0) return false;
-    
-    // Seconds: 1970-01-01 to 2100-01-01 roughly
-    if (num >= 0 && num <= 4102444800) return { value: num, unit: 'seconds' };
-    
-    // Milliseconds
-    if (num >= 0 && num <= 4102444800000) return { value: num, unit: 'milliseconds' };
-    
-    // Microseconds
-    if (num >= 0 && num <= 4102444800000000) return { value: num, unit: 'microseconds' };
-    
-    // Nanoseconds
-    if (num >= 0 && num <= 4102444800000000000) return { value: num, unit: 'nanoseconds' };
-    
-    return false;
-  }
-
-  // Convert epoch to date
-  function epochToDate(epochInfo) {
-    let ms;
-    switch (epochInfo.unit) {
-      case 'seconds':
-        ms = epochInfo.value * 1000;
-        break;
-      case 'milliseconds':
-        ms = epochInfo.value;
-        break;
-      case 'microseconds':
-        ms = epochInfo.value / 1000;
-        break;
-      case 'nanoseconds':
-        ms = epochInfo.value / 1000000;
-        break;
-      default:
-        ms = epochInfo.value;
-    }
-    return new Date(ms);
   }
 
   // Format date for display
@@ -118,12 +82,12 @@
       second: '2-digit',
       timeZoneName: 'short'
     };
-    
+
     const localTime = date.toLocaleString(undefined, options);
     const utcTime = date.toUTCString();
     const iso = date.toISOString();
     const relativeTime = getRelativeTime(date);
-    
+
     return `
       <div style="margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #0f3460;">
         <span style="color: #e94560; font-weight: bold;">⏱️ Epoch Converter</span>
@@ -148,46 +112,25 @@
     `;
   }
 
-  // Get relative time string
-  function getRelativeTime(date) {
-    const now = new Date();
-    const diffMs = now - date;
-    const diffSec = Math.floor(Math.abs(diffMs) / 1000);
-    const diffMin = Math.floor(diffSec / 60);
-    const diffHour = Math.floor(diffMin / 60);
-    const diffDay = Math.floor(diffHour / 24);
-    const diffMonth = Math.floor(diffDay / 30);
-    const diffYear = Math.floor(diffDay / 365);
-    
-    const suffix = diffMs > 0 ? 'ago' : 'from now';
-    
-    if (diffSec < 60) return `${diffSec} seconds ${suffix}`;
-    if (diffMin < 60) return `${diffMin} minutes ${suffix}`;
-    if (diffHour < 24) return `${diffHour} hours ${suffix}`;
-    if (diffDay < 30) return `${diffDay} days ${suffix}`;
-    if (diffMonth < 12) return `${diffMonth} months ${suffix}`;
-    return `${diffYear} years ${suffix}`;
-  }
-
   // Handle text selection
   function handleSelection(event) {
     const selection = window.getSelection();
     const selectedText = selection.toString().trim();
-    
+
     if (!selectedText) {
       hideTooltip();
       return;
     }
-    
+
     // Clean the selected text (remove commas, spaces, etc.)
-    const cleanedText = selectedText.replace(/[,\s]/g, '');
-    
+    const cleanedText = cleanSelectedText(selectedText);
+
     // Check if it's a valid epoch
     const epochInfo = isValidEpoch(cleanedText);
-    
+
     if (epochInfo) {
       const date = epochToDate(epochInfo);
-      
+
       // Validate the date
       if (date && !isNaN(date.getTime())) {
         const content = formatDate(date, epochInfo);
